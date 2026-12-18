@@ -1,6 +1,73 @@
 const PROJ_PREVIEW_MAX_HEIGHT = 1000
+// Smallest per-side canvas limit among current browsers (Firefox).
+const MAX_CANVAS_SIDE = 32767
 
 const ProjectionUtils = {
+  isCanvasSizeSupported(width, height) {
+    const c = document.createElement('canvas')
+    c.width = width
+    c.height = height
+    const ctx = c.getContext('2d')
+    let supported = false
+
+    if (ctx) {
+      ctx.fillStyle = '#000'
+      ctx.fillRect(width - 1, height - 1, 1, 1)
+
+      try {
+        supported = ctx.getImageData(width - 1, height - 1, 1, 1).data[3] === 255
+      } catch (e) {
+        supported = false
+      }
+    }
+
+    c.width = 0
+    c.height = 0
+    return supported
+  },
+
+  getMaxCanvasArea() {
+    if (!this._maxCanvasArea) {
+      const side =
+        [16384, 11585, 8192, 5793, 4096].find((s) => this.isCanvasSizeSupported(s, s)) ||
+        4096
+      this._maxCanvasArea = side * side
+    }
+
+    return this._maxCanvasArea
+  },
+
+  clampCanvasSize(width, height) {
+    const area = this.getMaxCanvasArea()
+    const factor = Math.min(
+      1,
+      Math.sqrt(area / (width * height)),
+      Math.sqrt(area / (width * (width / 2 + 1))),
+      MAX_CANVAS_SIDE / width,
+      MAX_CANVAS_SIDE / height
+    )
+
+    return {
+      width: Math.floor(width * factor),
+      height: Math.floor(height * factor),
+      clamped: factor < 1,
+    }
+  },
+
+  clampImageSize(image) {
+    const size = this.clampCanvasSize(image.width, image.height)
+
+    if (!size.clamped) {
+      return image
+    }
+
+    const c = document.createElement('canvas')
+    c.width = size.width
+    c.height = size.height
+    c.getContext('2d').drawImage(image, 0, 0, size.width, size.height)
+    return c
+  },
+
   getSourceData(image) {
     const c = document.createElement('canvas')
     c.width = image.width
@@ -23,27 +90,38 @@ const ProjectionUtils = {
     return c
   },
 
+  getPreparedSize(imageHeight, config, aspectRatio = 2) {
+    const height = imageHeight / (config.scale || 1)
+    return this.clampCanvasSize(height * aspectRatio, height)
+  },
+
   prepareImage(image, config, aspectRatio = 2) {
     const scale = config.scale || 1
     const scaleX = config.scaleX || 1
     const scaleY = config.scaleY || 1
-    const userOffsetX = config.offsetX || 0
-    const userOffsetY = config.offsetY || 0
-    const canvasHeight = Math.round(
-      Math.max(image.width, image.height) / scale
-    )
-    const canvasWidth = Math.round(canvasHeight * aspectRatio)
+    const originalHeight = config.originalHeight || image.height
+    const size = this.getPreparedSize(image.height, config, aspectRatio)
+    const canvasWidth = size.width
+    const canvasHeight = size.height
 
     const prepared = document.createElement('canvas')
     prepared.width = canvasWidth
     prepared.height = canvasHeight
+    prepared.fullResolutionSize = this.getPreparedSize(
+      originalHeight,
+      config,
+      aspectRatio
+    )
     const ctx = prepared.getContext('2d')
 
     const scaledWidth =
       image.width * (canvasHeight / image.height) * scale * scaleX
     const scaledHeight = canvasHeight * scale * scaleY
-    const offsetX = (canvasWidth - scaledWidth) / 2 + userOffsetX
-    const offsetY = (canvasHeight - scaledHeight) / 2 + userOffsetY
+    const offsetScale = (canvasHeight * scale) / originalHeight
+    const offsetX =
+      (canvasWidth - scaledWidth) / 2 + (config.offsetX || 0) * offsetScale
+    const offsetY =
+      (canvasHeight - scaledHeight) / 2 + (config.offsetY || 0) * offsetScale
 
     ctx.drawImage(image, offsetX, offsetY, scaledWidth, scaledHeight)
     return prepared

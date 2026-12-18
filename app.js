@@ -1,5 +1,6 @@
 let currentProjection = null;
 let currentImage = null;
+let currentPreviewImage = null;
 let currentFileName = null;
 let outputCanvasCache = null;
 let globePreview = null;
@@ -42,6 +43,7 @@ function initializeApp() {
 
     img.onload = () => {
       currentImage = img;
+      currentPreviewImage = ProjectionUtils.downscaleForPreview(img);
       dropzone.style.display = 'none';
       fileChip.style.display = 'flex';
       fileChipName.textContent = currentFileName;
@@ -73,6 +75,7 @@ function initializeApp() {
 
   replaceBtn.addEventListener('click', () => {
     currentImage = null;
+    currentPreviewImage = null;
     currentFileName = null;
     outputCanvasCache = null;
     fileInput.value = '';
@@ -80,20 +83,37 @@ function initializeApp() {
     fileChip.style.display = 'none';
     document.getElementById('previewSection').style.display = 'none';
     document.getElementById('actionSection').style.display = 'none';
+    document.getElementById('sizeNotice').style.display = 'none';
     hideGlobePreview();
   });
 
   document.getElementById('downloadBtn').addEventListener('click', downloadResult);
 }
 
-function getPreparedImage() {
+function getPreparedImage(fullResolution) {
+  const image = fullResolution ? currentImage : currentPreviewImage;
   const config = currentProjection.getConfig();
 
   if (currentProjection.prepareImage) {
-    return currentProjection.prepareImage(currentImage, config);
+    config.originalHeight = currentImage.height;
+    return currentProjection.prepareImage(image, config);
   }
 
-  return currentImage;
+  return fullResolution ? ProjectionUtils.clampImageSize(image) : image;
+}
+
+function updateSizeNotice(preparedPreview) {
+  const notice = document.getElementById('sizeNotice');
+  const size = preparedPreview.fullResolutionSize
+    || ProjectionUtils.clampCanvasSize(currentImage.width, currentImage.height);
+
+  if (!size.clamped) {
+    notice.style.display = 'none';
+    return;
+  }
+
+  notice.textContent = `This image is larger than your browser can convert at full resolution, so the converted map will be scaled down to about ${size.width}\u00d7${Math.round(size.width / 2)} pixels.`;
+  notice.style.display = 'block';
 }
 
 function updateInputPreview() {
@@ -101,7 +121,7 @@ function updateInputPreview() {
 
   const inputCanvas = document.getElementById('inputCanvas');
   const previewSection = document.getElementById('previewSection');
-  const processedImage = getPreparedImage();
+  const processedImage = getPreparedImage(false);
 
   const inputCtx = inputCanvas.getContext('2d');
   inputCanvas.width = processedImage.width;
@@ -129,8 +149,9 @@ function performConversion() {
       currentProjection._onInput = updateInputPreview;
     }
 
-    const processedImage = getPreparedImage();
+    const processedImage = getPreparedImage(false);
 
+    updateSizeNotice(processedImage);
     updateInputPreview();
 
     const outputCanvas = document.getElementById('outputCanvas');
@@ -182,7 +203,7 @@ function hideGlobePreview() {
 function downloadResult() {
   if (!currentImage) return;
 
-  const processedImage = getPreparedImage();
+  const processedImage = getPreparedImage(true);
   const downloadBtn = document.getElementById('downloadBtn');
   const spinner = document.getElementById('downloadSpinner');
   const base = (currentFileName || 'map').replace(/\.[^/.]+$/, '');

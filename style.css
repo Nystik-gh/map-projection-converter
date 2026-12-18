@@ -382,6 +382,17 @@ input[type="range"]::-moz-range-thumb {
   background: transparent;
 }
 
+.size-notice {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #f0d9a8;
+  border-radius: 6px;
+  background: #fdf6e7;
+  color: #7a5a1a;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
 button {
   width: 100%;
   background: #1a1a1a;
