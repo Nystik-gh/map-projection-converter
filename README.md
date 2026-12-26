@@ -7,6 +7,7 @@ Currently supported projections:
 - Mercator
 - Miller
 - Nicolosi Globular
+- Orthographic (one hemisphere)
 - Polar Azimuthal Equidistant (north and south hemispheres)
 - Robinson
 - Winkel Tripel
